@@ -1,12 +1,121 @@
 <?php
-require_once __DIR__ . '/catalogo.php';
-require_once __DIR__ . '/dados-iniciais.php';
+// Camada de banco do SimpleGym — compatível com PHP 7.4.
+// Alterações de estrutura são executadas pelo script de manutenção, nunca ao abrir o site.
+
+// === CONEXÃO E CONFIGURAÇÃO ===
+// Mesmo padrão dos exemplos da escola: include, PDO, prepare e execute.
+function conectarBanco(): PDO
+{
+    static $conecta;
+    if (!$conecta) {
+        // Configuração do banco. Não publique este arquivo com senhas em repositórios públicos.
+        
+        $servidor = getenv('SIMPLEGYM_DB_HOST') ?: '127.0.0.1';
+        $porta = '3306';
+        $banco = 'simplegym';
+        $usuario = getenv('SIMPLEGYM_DB_USER') ?: '';
+        $senha = getenv('SIMPLEGYM_DB_PASSWORD') ?: '';
+        
+        
+        // Variáveis do servidor podem substituir a configuração local no deploy/testes.
+        foreach (['servidor' => 'SIMPLEGYM_DB_HOST', 'porta' => 'SIMPLEGYM_DB_PORT', 'banco' => 'SIMPLEGYM_DB_NAME', 'usuario' => 'SIMPLEGYM_DB_USER', 'senha' => 'SIMPLEGYM_DB_PASSWORD'] as $campo => $variavel) {
+            $valor = getenv($variavel);
+            if ($valor !== false) $$campo = $valor;
+        }
+        
+        $conecta = new PDO(
+            "mysql:host=$servidor;port=$porta;dbname=$banco;charset=utf8mb4",
+            $usuario,
+            $senha,
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+             PDO::ATTR_EMULATE_PREPARES => false]
+        );
+    }
+    return $conecta;
+}
+
+
+// === ESTADO INICIAL ===
+function dadosIniciais(): array
+{
+    return [
+        'plans' => [],
+        'schedule' => array_fill_keys(['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'], []),
+        'customExercises' => [], 'exerciseDefaults' => (object) [],
+        'xp' => 0, 'streak' => 0, 'totalWorkouts' => 0, 'activityMinutes' => 0,
+        'completedDates' => (object) [], 'freeDayCheckins' => (object) [],
+        'theme' => 'dark', 'weightUnit' => 'kg', 'trainingPreference' => 'ambas', 'session' => null
+    ];
+}
+
+
+// === CATÁLOGO DE EXERCÍCIOS ===
+
+// Catálogo público e exercícios do próprio usuário, nunca os de outra conta.
+function listarExercicios(?int $usuarioId = null): array
+{
+    $conecta = conectarBanco();
+    $consulta = $conecta->prepare('SELECT * FROM exercicios WHERE usuario_id IS NULL OR usuario_id = ? ORDER BY dono, ordem, id');
+    $consulta->execute([$usuarioId]);
+    $exercicios = [];
+    foreach ($consulta as $linha) {
+        $item = ['id' => $linha['codigo'], 'name' => $linha['nome'], 'photo' => $linha['foto'],
+            'description' => $linha['descricao'], 'howTo' => $linha['execucao'], 'muscleGroups' => [], 'muscles' => []];
+        if ($linha['tipo'] === 'cardio') $item['type'] = 'cardio';
+        if ($linha['usuario_id'] === null) {
+            $item['modality'] = $linha['modalidade'];
+            $item['anatomeId'] = $linha['anatome_id'];
+            $item['diagram'] = $linha['diagrama_url'];
+            $item['videoUrl'] = $linha['video_url'];
+            $item['equipment'] = $linha['equipamento'];
+            $item['level'] = $linha['nivel_api'];
+            $item['category'] = $linha['categoria_api'];
+            $item['instructionsLanguage'] = $linha['idioma_instrucoes'];
+            $item['primaryMuscles'] = [];
+            $item['secondaryMuscles'] = [];
+            $item['instructions'] = [];
+        }
+        $exercicios[$linha['id']] = ['personalizado' => $linha['usuario_id'] !== null, 'dados' => $item];
+    }
+    $consulta = $conecta->prepare('SELECT g.exercicio_id, g.grupo_id FROM exercicio_grupos g JOIN exercicios e ON e.id = g.exercicio_id WHERE e.usuario_id IS NULL OR e.usuario_id = ? ORDER BY g.ordem');
+    $consulta->execute([$usuarioId]);
+    foreach ($consulta as $linha) $exercicios[$linha['exercicio_id']]['dados']['muscleGroups'][] = $linha['grupo_id'];
+    $consulta = $conecta->prepare('SELECT m.exercicio_id, m.nome FROM exercicio_musculos m JOIN exercicios e ON e.id = m.exercicio_id WHERE e.usuario_id IS NULL OR e.usuario_id = ? ORDER BY m.ordem');
+    $consulta->execute([$usuarioId]);
+    foreach ($consulta as $linha) $exercicios[$linha['exercicio_id']]['dados']['muscles'][] = $linha['nome'];
+    foreach ($conecta->query('SELECT a.* FROM exercicio_anatomia a JOIN exercicios e ON e.id=a.exercicio_id WHERE e.usuario_id IS NULL ORDER BY a.ordem') as $linha) {
+        $campo = $linha['papel'] === 'primario' ? 'primaryMuscles' : 'secondaryMuscles';
+        $exercicios[$linha['exercicio_id']]['dados'][$campo][] = $linha['musculo'];
+    }
+    foreach ($conecta->query('SELECT i.* FROM exercicio_instrucoes i JOIN exercicios e ON e.id=i.exercicio_id WHERE e.usuario_id IS NULL ORDER BY i.ordem') as $linha) {
+        $exercicios[$linha['exercicio_id']]['dados']['instructions'][] = $linha['instrucao'];
+    }
+    return $exercicios;
+}
+
+function carregarCatalogo(): array
+{
+    $conecta = conectarBanco();
+    $exercicios = array_map(fn($item) => $item['dados'], array_values(listarExercicios()));
+    $grupos = $conecta->query('SELECT id, nome AS name, descricao AS description FROM grupos_musculares ORDER BY ordem, id')->fetchAll();
+    $niveis = $conecta->query('SELECT nivel AS level, xp_minimo AS minXp, titulo AS title, descricao AS description FROM niveis ORDER BY xp_minimo')->fetchAll();
+    return ['exercises' => $exercicios, 'muscleGroups' => $grupos, 'levels' => $niveis];
+}
+
+
+// === LEITURA E GRAVAÇÃO DOS DADOS DO USUÁRIO ===
 
 function consultar(string $sql, array $parametros = []): PDOStatement
 {
     $consulta = conectarBanco()->prepare($sql);
     $consulta->execute($parametros);
     return $consulta;
+}
+
+function atualizarFotoPerfil(int $usuarioId, ?string $foto): void
+{
+    consultar('UPDATE usuarios SET foto_perfil = ? WHERE id = ?', [$foto, $usuarioId]);
 }
 
 function lerConfiguracao(array $linha): array
