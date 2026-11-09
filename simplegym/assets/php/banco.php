@@ -169,7 +169,7 @@ function carregarDadosUsuario(int $usuarioId): array
     if ($sessao) {
         $dados['session'] = ['planIds' => [], 'exercises' => [], 'exerciseIndex' => (int) $sessao['indice_exercicio'],
             'completedSets' => (int) $sessao['series_concluidas'], 'paused' => (bool) $sessao['pausado'],
-            'startedAt' => (int) $sessao['iniciado_em_ms'], 'activeMilliseconds' => (float) $sessao['atividade_ms'], 'rewardXp' => (bool) $sessao['concede_xp']];
+            'id' => $sessao['codigo_registro'], 'startedAt' => (int) $sessao['iniciado_em_ms'], 'activeMilliseconds' => (float) $sessao['atividade_ms'], 'rewardXp' => (bool) $sessao['concede_xp']];
         foreach (consultar('SELECT codigo_treino FROM sessao_treinos WHERE usuario_id = ? ORDER BY ordem', [$usuarioId]) as $linha) $dados['session']['planIds'][] = $linha['codigo_treino'];
         foreach (consultar('SELECT se.*, e.codigo FROM sessao_exercicios se JOIN exercicios e ON e.id = se.exercicio_id WHERE se.usuario_id = ? AND (e.usuario_id IS NULL OR e.usuario_id = ?) ORDER BY se.ordem', [$usuarioId, $usuarioId]) as $linha) {
             $config = lerConfiguracao($linha);
@@ -240,7 +240,7 @@ function gravarDadosUsuario(int $usuarioId, array $dados): void
     }
     $sessao = $dados['session'];
     if ($sessao) {
-        consultar('INSERT INTO treino_sessoes (usuario_id, indice_exercicio, series_concluidas, pausado, iniciado_em_ms, atividade_ms, concede_xp) VALUES (?, ?, ?, ?, ?, ?, ?)', [$usuarioId, $sessao['exerciseIndex'], $sessao['completedSets'], (int) $sessao['paused'], $sessao['startedAt'], $sessao['activeMilliseconds'], (int) ($sessao['rewardXp'] ?? true)]);
+        consultar('INSERT INTO treino_sessoes (usuario_id, indice_exercicio, series_concluidas, pausado, iniciado_em_ms, atividade_ms, concede_xp, codigo_registro) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [$usuarioId, $sessao['exerciseIndex'], $sessao['completedSets'], (int) $sessao['paused'], $sessao['startedAt'], $sessao['activeMilliseconds'], (int) ($sessao['rewardXp'] ?? true), $sessao['id'] ?? null]);
         foreach ($sessao['planIds'] as $ordem => $codigo) consultar('INSERT INTO sessao_treinos (usuario_id, ordem, codigo_treino) VALUES (?, ?, ?)', [$usuarioId, $ordem, $codigo]);
         foreach ($sessao['exercises'] as $ordem => $config) consultar('INSERT INTO sessao_exercicios (usuario_id, ordem, exercicio_id, codigo_treino, nome_treino, series, repeticoes, carga) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [$usuarioId, $ordem, $mapa[$config['exerciseId']], $config['planId'] ?? null, $config['planName'] ?? null, $config['sets'], $config['reps'], $config['weight']]);
     }
@@ -251,4 +251,48 @@ function gravarDadosUsuario(int $usuarioId, array $dados): void
     if (isset($dados['trainingPreference'])) {
         consultar('UPDATE perfis_usuario SET preferencia_treino = ? WHERE usuario_id = ?', [$dados['trainingPreference'], $usuarioId]);
     }
+}
+
+// === HISTÓRICO DE EVOLUÇÃO ===
+function gravarConclusoes(int $usuarioId, array $registros): void
+{
+    if (!$registros) return;
+    $exercicios = [];
+    foreach (listarExercicios($usuarioId) as $exercicio) $exercicios[$exercicio['dados']['id']] = $exercicio['dados'];
+    foreach ($registros as $registro) {
+        // A transação de dados.php já bloqueia o perfil. Reenvios não duplicam resultados.
+        if (consultar('SELECT id FROM historico_treinos WHERE usuario_id = ? AND codigo = ?', [$usuarioId, $registro['id']])->fetchColumn()) continue;
+        consultar('INSERT INTO historico_treinos (usuario_id, codigo, dia, concluido_em, minutos, repeticao) VALUES (?, ?, ?, ?, ?, ?)', [
+            $usuarioId, $registro['id'], $registro['date'], gmdate('Y-m-d H:i:s', (int) ($registro['finishedAt'] / 1000)), $registro['minutes'], (int) $registro['repeat']
+        ]);
+        $id = (int) conectarBanco()->lastInsertId();
+        foreach ($registro['exercises'] as $ordem => $item) {
+            $exercicio = $exercicios[$item['exerciseId']] ?? null;
+            if (!$exercicio) throw new RuntimeException('Exercício não disponível para esta conta.');
+            $unidade = ($exercicio['type'] ?? '') === 'cardio' ? 'min' : ($exercicio['id'] === 'prancha' ? 'seg' : 'rep');
+            consultar('INSERT INTO historico_exercicios (historico_id, ordem, codigo_exercicio, nome_exercicio, nome_treino, unidade, series, repeticoes, carga) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [
+                $id, $ordem, $exercicio['id'], $exercicio['name'], $item['planName'] ?? 'Meu treino', $unidade, $item['sets'], $item['reps'], $item['weight']
+            ]);
+        }
+    }
+}
+
+function carregarEvolucao(int $usuarioId, string $diaAtual, string $exercicio = ''): array
+{
+    $inicio = (new DateTimeImmutable($diaAtual))->modify('-29 days')->format('Y-m-d');
+    // Inclui as datas antigas, que não possuíam resultados detalhados.
+    $datas = consultar("SELECT dia FROM atividades_diarias WHERE usuario_id = ? AND tipo = 'treino' AND dia BETWEEN ? AND ? UNION SELECT dia FROM historico_treinos WHERE usuario_id = ? AND dia BETWEEN ? AND ? ORDER BY dia", [$usuarioId, $inicio, $diaAtual, $usuarioId, $inicio, $diaAtual])->fetchAll(PDO::FETCH_COLUMN);
+    $lista = consultar('SELECT r.id, MAX(e.nome_exercicio) AS nome, r.registros, r.recente FROM (SELECT e.codigo_exercicio AS id, MAX(h.id) AS recente, COUNT(*) AS registros FROM historico_exercicios e JOIN historico_treinos h ON h.id = e.historico_id WHERE h.usuario_id = ? GROUP BY e.codigo_exercicio) r JOIN historico_exercicios e ON e.historico_id = r.recente AND e.codigo_exercicio = r.id GROUP BY r.id, r.registros, r.recente ORDER BY r.recente DESC, r.id', [$usuarioId])->fetchAll();
+    $opcoes = [];
+    foreach ($lista as $linha) {
+        $opcoes[] = ['id' => $linha['id'], 'name' => $linha['nome'], 'count' => (int) $linha['registros']];
+    }
+    $selecionado = $exercicio ?: ($opcoes[0]['id'] ?? '');
+    $registros = [];
+    if ($selecionado !== '') {
+        foreach (consultar('SELECT h.dia, h.concluido_em, h.repeticao, e.* FROM historico_exercicios e JOIN historico_treinos h ON h.id = e.historico_id WHERE h.usuario_id = ? AND e.codigo_exercicio = ? ORDER BY h.concluido_em DESC, h.id DESC, e.ordem DESC LIMIT 12', [$usuarioId, $selecionado]) as $linha) {
+            $registros[] = ['date' => $linha['dia'], 'finishedAt' => $linha['concluido_em'] . 'Z', 'name' => $linha['nome_exercicio'], 'planName' => $linha['nome_treino'], 'unit' => $linha['unidade'], 'sets' => (int) $linha['series'], 'reps' => (int) $linha['repeticoes'], 'weight' => (float) $linha['carga'], 'repeat' => (bool) $linha['repeticao']];
+        }
+    }
+    return ['activityDates' => $datas, 'exercises' => $opcoes, 'selected' => $selecionado, 'records' => array_reverse($registros)];
 }

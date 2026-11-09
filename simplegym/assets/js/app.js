@@ -58,6 +58,7 @@ let toastTimer;
 let lastModalTrigger = null;
 let libraryConfigDraft = null;
 let profilePhotoDraft = null;
+let pendingCompletions = [];
 let dataVersion = 0;
 let ready = false;
 let saveQueue = Promise.resolve(true);
@@ -81,6 +82,7 @@ function saveState() {
     activityMinutes: state.activityMinutes, theme: state.theme, weightUnit: state.weightUnit, trainingPreference: state.trainingPreference,
     customExercises: state.customExercises, exerciseDefaults: state.exerciseDefaults, session: state.session
   });
+  const completions = clone(pendingCompletions);
   latestSnapshot = snapshot;
   needsSave = true;
   const status = document.getElementById('save-status');
@@ -90,8 +92,10 @@ function saveState() {
     status.querySelector('span').textContent = 'Salvando…';
     status.querySelector('button').hidden = true;
     try {
-      const result = await SimpleGymAPI.request('dados.php', { state: JSON.parse(snapshot), version: dataVersion });
+      const result = await SimpleGymAPI.request('dados.php', { state: JSON.parse(snapshot), version: dataVersion, completions });
       dataVersion = result.version;
+      const savedIds = new Set(completions.map(item => item.id));
+      pendingCompletions = pendingCompletions.filter(item => !savedIds.has(item.id));
       if (snapshot === latestSnapshot) { needsSave = false; status.hidden = true; }
       return true;
     } catch (error) {
@@ -376,6 +380,7 @@ function renderPlans() {
 function renderAll() { renderHome(); renderPlans(); renderProfile(); }
 
 function navigate(page) {
+  if (page === 'evolution') loadEvolution();
   document.querySelectorAll('.page').forEach(section => section.classList.toggle('active', section.dataset.page === page));
   document.querySelectorAll('.nav-item').forEach(button => button.classList.toggle('active', button.dataset.nav === page));
   document.querySelector(`.page[data-page="${page}"]`).scrollTop = 0;
@@ -666,6 +671,7 @@ function startWorkout(planIds, options = {}) {
   const exercises = exercisesForPlans(plans).map(item => ({ planId: item.planId, planName: item.planName, exerciseId: item.config.exerciseId, sets: item.config.sets, reps: item.config.reps, weight: item.config.weight }));
   if (!exercises.length) { showToast('Selecione exercícios antes de iniciar um treino.'); return; }
   state.session = {
+    id: newHistoryId(),
     planIds,
     exercises,
     exerciseIndex: 0,
@@ -744,6 +750,7 @@ function finishWorkout() {
     state.completedDates[date] = true;
     state.streak = calculateCurrentStreak();
   }
+  pendingCompletions.push({ id: state.session.id || newHistoryId(), date, finishedAt: Date.now(), minutes: activityAdded, repeat: !earnsXp, exercises: clone(state.session.exercises) });
   state.session = null;
   saveState(); renderAll();
   openModal(`<div class="celebration"><span class="celebration-badge"><i data-lucide="party-popper"></i></span><p class="micro-title">TREINO CONCLUÍDO</p><h2 class="modal-title" id="modal-title">Você conseguiu!</h2><p>Mais um passo para a sua evolução. A sequência continua acesa.</p><div class="reward-grid"><article><strong>${earnsXp ? `+${XP_PER_WORKOUT} XP` : 'Sem XP'}</strong><span>${earnsXp ? 'experiência ganha' : 'treino repetido'}</span></article><article><strong>+${escapeHTML(formatActivity(activityAdded))}</strong><span>em atividade</span></article><article><strong>${state.streak} dias 🔥</strong><span>${isFirstWorkoutToday ? 'nova sequência' : 'sequência mantida'}</span></article></div><div class="modal-button-row"><button class="modal-cta secondary" data-action="repeat-workout" data-plan-ids="${completedPlanIds.join(',')}">Repetir sem XP</button><button class="modal-cta" data-action="finish-celebration">Concluir</button></div></div>`);
@@ -951,6 +958,7 @@ async function initializeApp() {
       state.session.paused = true;
       state.session.startedAt = Date.now();
     }
+    if (state.session && !state.session.id) state.session.id = newHistoryId();
     syncStreak();
     document.body.dataset.theme = state.theme;
     renderAll();

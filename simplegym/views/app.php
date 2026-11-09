@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="assets/css/conta.css?v=20260917" />
     <link rel="stylesheet" href="assets/css/termos.css" />
     <link rel="stylesheet" href="assets/css/experience.css?v=20260927" />
+    <link rel="stylesheet" href="assets/css/evolution.css?v=20261024-rewards" />
   </head>
   <body class="app-loading">
     <div class="app-load-status" id="app-load-status" role="status"><p>Carregando sua conta…</p><button data-action="reload-app" hidden>Tentar novamente</button></div>
@@ -94,6 +95,11 @@
           </div>
         </section>
 
+        <section class="page" id="evolucao" data-page="evolution">
+          <div class="page-heading"><p class="micro-title">SEU CAMINHO</p><h1>Evolução</h1><p>Um treino de cada vez.</p></div>
+          <div id="evolution-content" aria-live="polite"></div>
+        </section>
+
         <section class="page" id="perfil" data-page="profile">
           <div class="page-heading"><p class="micro-title">MINHA CONTA</p><h1>Perfil</h1></div>
           <article class="profile-hero"><button class="profile-avatar" data-action="profile-photo" aria-label="Adicionar ou alterar foto de perfil">SG</button><div><h2>Meu perfil</h2><p id="profile-level">Nível 1 · Primeiro passo</p><div class="level-bar"><i id="profile-level-progress"></i></div><small><span id="profile-xp">0</span> / <span id="profile-next-xp">120</span> <span id="profile-xp-copy">XP para o nível 2</span></small><em id="profile-level-description">Comece no seu ritmo.</em></div><button class="square-icon" data-action="edit-profile" aria-label="Ver perfil"><i data-lucide="user-round"></i></button></article>
@@ -108,6 +114,7 @@
         <nav class="bottom-nav" aria-label="Navegação principal">
           <button class="nav-item active" data-nav="home"><i data-lucide="house"></i><span>Início</span></button>
           <button class="nav-item" data-nav="workouts"><i data-lucide="dumbbell"></i><span>Meus treinos</span></button>
+          <button class="nav-item" data-nav="evolution"><i data-lucide="chart-no-axes-combined"></i><span>Evolução</span></button>
           <button class="nav-item" data-nav="profile"><i data-lucide="user-round"></i><span>Perfil</span></button>
         </nav>
 
@@ -125,6 +132,7 @@
     <template id="responsibility-terms-template"><?php require __DIR__ . '/termos-conteudo.php'; ?></template>
     <script src="assets/js/api.js"></script>
     <script src="assets/js/exercise-library.js?v=20260923-ux"></script>
-    <script src="assets/js/app.js?v=20260927"></script>
+    <script src="assets/js/evolution.js?v=20261024-rewards"></script>
+    <script src="assets/js/app.js?v=20261024"></script>
   </body>
 </html>

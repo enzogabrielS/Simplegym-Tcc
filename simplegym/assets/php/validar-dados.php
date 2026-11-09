@@ -131,6 +131,7 @@ function validarDados(array $dados): array
         validarCondicao(is_bool($sessao['paused'] ?? null) && is_array($sessao['planIds'] ?? null) && listaSequencial($sessao['planIds']) && count($sessao['planIds']) <= 100);
         foreach ($sessao['planIds'] as $id) validarCondicao(idValido($id));
         validarCondicao(is_bool($sessao['rewardXp'] ?? true));
+        if (isset($sessao['id'])) validarCondicao(idValido($sessao['id']));
         foreach ($sessao['exercises'] as $config) {
             if (isset($config['planId'])) validarCondicao(idValido($config['planId']));
             if (isset($config['planName'])) validarCondicao(textoValido($config['planName'], 180));
@@ -139,4 +140,31 @@ function validarDados(array $dados): array
         $resultado['session'] = $sessao;
     }
     return $resultado;
+}
+
+// Valida somente novas conclusões; o histórico existente nunca vem do navegador.
+function validarConclusoes($registros, array $dados): array
+{
+    validarCondicao(is_array($registros) && listaSequencial($registros) && count($registros) <= 20);
+    $ids = array_merge(array_column(carregarCatalogo()['exercises'], 'id'), array_column($dados['customExercises'], 'id'));
+    $codigos = [];
+    foreach ($registros as $registro) {
+        validarCondicao(is_array($registro) && idValido($registro['id'] ?? null));
+        validarCondicao(!in_array($registro['id'], $codigos, true));
+        $codigos[] = $registro['id'];
+        $dia = $registro['date'] ?? '';
+        validarCondicao(is_string($dia) && (bool) preg_match('/^\d{4}-\d{2}-\d{2}$/D', $dia));
+        $partes = explode('-', $dia);
+        validarCondicao(checkdate((int) $partes[1], (int) $partes[2], (int) $partes[0]) && (int) $partes[0] >= 1000);
+        validarCondicao(numeroValido($registro['finishedAt'] ?? null, 946684800000, 9999999999999));
+        validarCondicao(numeroValido($registro['minutes'] ?? null, 0, 10000000));
+        validarCondicao(is_bool($registro['repeat'] ?? null));
+        validarCondicao(is_array($registro['exercises'] ?? null) && listaSequencial($registro['exercises']) && count($registro['exercises']) > 0 && count($registro['exercises']) <= 400);
+        foreach ($registro['exercises'] as $item) {
+            validarCondicao(is_array($item));
+            validarConfiguracao($item, $ids);
+            if (isset($item['planName'])) validarCondicao(textoValido($item['planName'], 180));
+        }
+    }
+    return $registros;
 }

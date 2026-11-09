@@ -20,6 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 $recebido = receberDados();
 validarCondicao(is_array($recebido['state'] ?? null) && is_int($recebido['version'] ?? null));
 $dados = validarDados($recebido['state']);
+$conclusoes = validarConclusoes($recebido['completions'] ?? [], $dados);
 $conecta->beginTransaction();
 try {
     $consulta = consultar('SELECT versao FROM perfis_usuario WHERE usuario_id = ? FOR UPDATE', [$usuario['id']]);
@@ -29,6 +30,7 @@ try {
         responder(['message' => 'Seus dados mudaram em outra aba. Atualize a página antes de continuar.'], 409);
     }
     gravarDadosUsuario((int) $usuario['id'], $dados);
+    gravarConclusoes((int) $usuario['id'], $conclusoes);
     consultar('UPDATE perfis_usuario SET versao = versao + 1 WHERE usuario_id = ?', [$usuario['id']]);
     $conecta->commit();
 } catch (Throwable $erro) {
