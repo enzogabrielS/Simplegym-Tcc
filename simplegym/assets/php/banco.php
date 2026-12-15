@@ -11,7 +11,7 @@ function conectarBanco(): PDO
         // Configuração do banco. Não publique este arquivo com senhas em repositórios públicos.
         
         $servidor = getenv('SIMPLEGYM_DB_HOST') ?: '127.0.0.1';
-        $porta = '3306';
+        $porta = '';
         $banco = 'simplegym';
         $usuario = getenv('SIMPLEGYM_DB_USER') ?: '';
         $senha = getenv('SIMPLEGYM_DB_PASSWORD') ?: '';

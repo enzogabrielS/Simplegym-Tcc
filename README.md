@@ -6,8 +6,8 @@ Edite somente **D:\HTML\Tcc\simplegym**. A entrada do site é `simplegym/index.p
 As pastas `assets`, `auth` e `views` pertencem ao mesmo aplicativo; não são cópias.
 
 ```text
-├── LEIA-ME-PRIMEIRO.md          Este guia
-├── Iniciar-SimpleGym.ps1        Inicia o aplicativo local
+├── README.md                   Este guia
+├── Iniciar-SimpleGym.ps1       Inicia o aplicativo local
 ├── simplegym\                  APLICATIVO PRINCIPAL
 │   ├── index.php               Entrada
 │   ├── assets\                 CSS, JavaScript e backend PHP
