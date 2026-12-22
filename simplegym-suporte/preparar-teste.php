@@ -1,11 +1,15 @@
 <?php
-if (PHP_SAPI !== 'cli') exit;
-$config = parse_ini_file($argv[1] ?? 'C:/ambiente-local', true)['client'];
-$admin = new PDO('mysql:host=127.0.0.1;port=3306;charset=utf8mb4', $config['user'], $config['password'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-$admin->exec('CREATE DATABASE IF NOT EXISTS simplegym_relational_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-$admin->exec('USE simplegym_relational_test');
-$admin->exec(file_get_contents(__DIR__ . '/autenticacao.sql'));
-$admin->exec(file_get_contents(__DIR__ . '/estrutura.sql'));
-$admin->exec(file_get_contents(__DIR__ . '/catalogo-inicial.sql'));
-$admin->exec("GRANT SELECT, INSERT, UPDATE, DELETE ON simplegym_relational_test.* TO 'simplegym_app'@'localhost'");
-echo "Banco isolado de testes preparado.\n";
+// Importa o SQL atual somente em um banco de testes vazio, criado previamente.
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+require dirname(__DIR__) . '/simplegym/assets/php/banco.php';
+$db = conectarBanco();
+if ($db->query('SELECT DATABASE()')->fetchColumn() !== 'simplegym_relational_test') {
+    throw new RuntimeException('Configure SIMPLEGYM_DB_NAME=simplegym_relational_test.');
+}
+if ($db->query('SHOW TABLES')->fetchColumn() !== false) {
+    throw new RuntimeException('O banco de testes deve estar vazio. Nenhum dado foi alterado.');
+}
+$sql = file_get_contents(dirname(__DIR__) . '/sqlsimplegym.sql');
+if ($sql === false) throw new RuntimeException('SQL de instalação não encontrado.');
+$db->exec($sql);
+echo "Banco isolado de testes preparado com o SQL de instalação.\n";

@@ -1,3 +1,3 @@
-<FilesMatch "^(config(\.local)?|banco|conexao|funcoes|dados-iniciais|validar-dados|catalogo|repositorio)\.php$">
+<FilesMatch "^(config(\.local(\.example)?)?|banco|conexao|funcoes|dados-iniciais|validar-dados|catalogo|repositorio|termos)\.php$">
     Require all denied
 </FilesMatch>

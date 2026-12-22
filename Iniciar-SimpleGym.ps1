@@ -1,9 +1,10 @@
 param(
-    [string]$Runtime = 'C:/ambiente-local',
+    [string]$Runtime = '',
     [int]$Port = 8080
 )
 
 $ErrorActionPreference = 'Stop'
+if (!$Runtime) { $Runtime = Join-Path $PSScriptRoot '.simplegym-runtime' }
 $phpExe = Join-Path $Runtime 'php\php.exe'
 $mysqlBase = Join-Path $Runtime 'mysql\mysql-8.4.11-winx64'
 $mysqlExe = Join-Path $mysqlBase 'bin\mysqld.exe'
@@ -13,7 +14,8 @@ if (!(Test-Path -LiteralPath $phpExe) -or !(Test-Path -LiteralPath $mysqlExe) -o
 }
 if (!(Get-NetTCPConnection -LocalPort 3306 -State Listen -ErrorAction SilentlyContinue)) {
     $mysqlArgs = @('--no-defaults', ('--basedir="{0}"' -f $mysqlBase), ('--datadir="{0}"' -f $mysqlData), '--bind-address=127.0.0.1', '--mysqlx=0', ('--log-error="{0}"' -f (Join-Path $Runtime 'mysql-error.log')))
-    Start-Process -FilePath $mysqlExe -ArgumentList $mysqlArgs -WindowStyle Hidden | Out-Null
+    $mysqlProcess = Start-Process -FilePath $mysqlExe -ArgumentList $mysqlArgs -WindowStyle Hidden -PassThru
+    $mysqlProcess.Id | Set-Content -LiteralPath (Join-Path $Runtime 'simplegym-mysql.pid')
     for ($attempt = 0; $attempt -lt 20; $attempt++) {
         if (Get-NetTCPConnection -LocalPort 3306 -State Listen -ErrorAction SilentlyContinue) { break }
         Start-Sleep -Milliseconds 500
@@ -27,4 +29,5 @@ $sessionPath = Join-Path $Runtime 'sessions'
 New-Item -ItemType Directory -Path $sessionPath -Force | Out-Null
 $phpArgs = @('-d', ('extension_dir="{0}"' -f (Join-Path $Runtime 'php\ext')), '-d', 'extension=pdo_mysql', '-d', ('session.save_path="{0}"' -f $sessionPath), '-d', 'post_max_size=16M', '-S', "127.0.0.1:$Port", '-t', ('"{0}"' -f (Join-Path $PSScriptRoot 'simplegym')), ('"{0}"' -f (Join-Path $PSScriptRoot 'router.php')))
 $phpProcess = Start-Process -FilePath $phpExe -ArgumentList $phpArgs -WindowStyle Hidden -RedirectStandardError (Join-Path $Runtime 'php-server.log') -RedirectStandardOutput (Join-Path $Runtime 'php-output.log') -PassThru
+$phpProcess.Id | Set-Content -LiteralPath (Join-Path $Runtime 'simplegym-php.pid')
 Write-Output "SimpleGym: http://localhost:$Port | PHP PID: $($phpProcess.Id)"

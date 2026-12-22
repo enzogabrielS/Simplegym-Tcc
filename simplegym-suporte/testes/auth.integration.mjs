@@ -34,7 +34,7 @@ class Client {
     if (body.csrf) this.csrf = body.csrf;
     return { status: response.status, body, headers: response.headers };
   }
-  api(file, data, csrf = true) { return this.request('/assets/php/' + file + '.php', file === 'cadastrar' && data ? { termsAccepted: '1.0', ...data } : data, csrf); }
+  api(file, data, csrf = true) { return this.request('/assets/php/' + file + '.php', file === 'cadastrar' && data ? { termsAccepted: '1.0', trainingPreference: 'ambas', ...data } : data, csrf); }
 }
 const clientA = new Client();
 const clientB = new Client();
@@ -74,7 +74,7 @@ try {
   state.xp = 60; state.streak = 1; state.totalWorkouts = 1; state.activityMinutes = 1.25;
   state.completedDates['2026-09-08'] = true;
   state.theme = 'light';
-  state.session = { planIds: ['treino-teste'], exercises: state.plans[0].exercises, exerciseIndex: 0, completedSets: 1, paused: true, startedAt: Date.now(), activeMilliseconds: 1200, rewardXp: false };
+  state.session = { id: null, planIds: ['treino-teste'], exercises: state.plans[0].exercises, exerciseIndex: 0, completedSets: 1, paused: true, startedAt: Date.now(), activeMilliseconds: 1200, rewardXp: false };
   check((await clientA.api('dados', { state, version: 0 }, false)).status, 419);
   check((await clientA.api('dados', { state, version: 0 })).status, 200);
   check((await clientA.api('dados')).body.state, state);

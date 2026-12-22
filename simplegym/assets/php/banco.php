@@ -8,25 +8,23 @@ function conectarBanco(): PDO
 {
     static $conecta;
     if (!$conecta) {
-        // Configuração do banco. Não publique este arquivo com senhas em repositórios públicos.
-        
-        $servidor = getenv('SIMPLEGYM_DB_HOST') ?: '127.0.0.1';
-        $porta = '';
-        $banco = 'simplegym';
-        $usuario = getenv('SIMPLEGYM_DB_USER') ?: '';
-        $senha = getenv('SIMPLEGYM_DB_PASSWORD') ?: '';
-        
-        
-        // Variáveis do servidor podem substituir a configuração local no deploy/testes.
+        // O arquivo local fica fora do Git. Variáveis de ambiente têm prioridade.
+        $config = ['servidor' => '127.0.0.1', 'porta' => '3306', 'banco' => 'simplegym', 'usuario' => '', 'senha' => ''];
+        $arquivoLocal = __DIR__ . '/config.local.php';
+        if (is_file($arquivoLocal)) {
+            $local = require $arquivoLocal;
+            if (!is_array($local)) throw new RuntimeException('O arquivo config.local.php deve retornar um array.');
+            $config = array_replace($config, $local);
+        }
         foreach (['servidor' => 'SIMPLEGYM_DB_HOST', 'porta' => 'SIMPLEGYM_DB_PORT', 'banco' => 'SIMPLEGYM_DB_NAME', 'usuario' => 'SIMPLEGYM_DB_USER', 'senha' => 'SIMPLEGYM_DB_PASSWORD'] as $campo => $variavel) {
             $valor = getenv($variavel);
-            if ($valor !== false) $$campo = $valor;
+            if ($valor !== false) $config[$campo] = $valor;
         }
-        
+        if ($config['usuario'] === '') throw new RuntimeException('Configure o usuário do banco em config.local.php ou SIMPLEGYM_DB_USER.');
         $conecta = new PDO(
-            "mysql:host=$servidor;port=$porta;dbname=$banco;charset=utf8mb4",
-            $usuario,
-            $senha,
+            'mysql:host=' . $config['servidor'] . ';port=' . $config['porta'] . ';dbname=' . $config['banco'] . ';charset=utf8mb4',
+            $config['usuario'],
+            $config['senha'],
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
              PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
              PDO::ATTR_EMULATE_PREPARES => false]

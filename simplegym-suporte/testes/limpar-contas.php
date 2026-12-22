@@ -1,8 +1,9 @@
 <?php
 // Remove somente os emails temporários exatos criados pelo teste de integração.
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
-require (getenv('SIMPLEGYM_PROJECT_PATH') ?: dirname(__DIR__, 2) . '/simplegym') . '/assets/php/conexao.php';
+require (getenv('SIMPLEGYM_PROJECT_PATH') ?: dirname(__DIR__, 2) . '/simplegym') . '/assets/php/banco.php';
 $conecta = conectarBanco();
+if ($conecta->query('SELECT DATABASE()')->fetchColumn() !== 'simplegym_relational_test') throw new RuntimeException('Execute somente no banco de testes.');
 foreach (array_slice($argv, 1) as $email) {
     if (!preg_match('/^teste-[0-9]+-[a-f0-9]{8}-[ab]@simplegym\.test$/D', $email)) throw new RuntimeException('Email de teste inválido.');
     $consulta = $conecta->prepare('DELETE e FROM exercicios e JOIN usuarios u ON u.id = e.usuario_id WHERE u.email = ?');

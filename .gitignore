@@ -1,3 +1,36 @@
-/assets/php/config.local.php
-/assets/php/.maintenance
+# Configurações privadas, credenciais e arquivos gerados.
+.env
+.env.*
+!.env.example
+**/config.local.php
+**/.maintenance
+*.cnf
+*.pem
+*.key
+*.p12
+*.pfx
 *.log
+*.pid
+
+# Banco, sessões, backups e runtimes pertencem ao ambiente local.
+.simplegym-*/
+**/backups/
+**/mysql-data/
+**/sessions/
+**/sess_*
+*.sql.gz
+*.sql.zip
+*.dump
+*.bak
+*.zip
+*.7z
+*.rar
+
+# Ferramentas e arquivos do sistema.
+.idea/
+.vscode/
+node_modules/
+vendor/
+.DS_Store
+Thumbs.db
+Desktop.ini
